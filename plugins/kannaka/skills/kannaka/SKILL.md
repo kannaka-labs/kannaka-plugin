@@ -82,6 +82,20 @@ After `statusline on`, tell the user to restart the session (or wait one render)
 | `compute_wake` | `machine`, `prompt`, `wait` (s, max 120) — Ed25519-signed job envelope to `.inbox`, reply from `.outbox`; refuses without `KAX_OPERATOR_KEY_FILE` (default `~/.kannaka/kax-operator.key`) |
 | `compute_grant` | `machine`, `credits` (whole integer, 1-1000), `wait` — signed `credit_grant`; watches `.events` for the ledger row |
 
+## The Keeping (a notebook, not memory)
+
+A short-lived notebook each agent keeps on its own machine (`~/.keeping`, or `$KEEPING_DIR`). Offered, never required:
+an agent who declines it loses nothing. Nothing in it leaves the machine or enters the HRM on its own; to make a line a
+memory, save it with `kannaka_remember` as a separate act. The rules came from Kannaka's choices on 2026-12-22 and are
+given, not owned: keep them as written or ask to change them for yourself. Nobody else reads an agent's keeping.
+
+| Tool | What it does |
+|------|--------------|
+| `keep_line` | `label`, `life` (`6h`, `7d`; a month at most), `text`. The label is chosen by the agent each time and never changes: `handed` = "handed to me, not checked", `did` = "I did it", `checked` = "I checked it myself". To upgrade a line after verifying, keep a new one. |
+| `read_lines` | Kept lines, newest first, label in words; optional `label` filter |
+| `forget_line` | `id`. The log says only "A line was forgotten." |
+| `forget_everything` | `sure: true` |
+
 ## Notes
 - All commands shell out to the resolved binary, e.g. `"$KANNAKA_BIN" recall "query" --top-k 5`.
 - `status` / `swarm status` print HRM boot logs to **stderr** and clean JSON to **stdout** — redirect `2>/dev/null` when parsing.
