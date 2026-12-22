@@ -38,6 +38,10 @@ The plugin ships a **zero-dependency** MCP server (`mcp/kannaka-mcp.mjs`, regist
 | `compute_events` | Tail one machine's `KAX.machine.<id>.events` for N seconds |
 | `compute_wake` | Sign (Ed25519, operator seed) + publish a job envelope to a machine's inbox, optionally wait for the reply |
 | `compute_grant` | Sign + publish a `credit_grant` (whole credits) to a machine's wallet |
+| `keep_line` | The Keeping: keep one line in a short-lived notebook on this machine, labelled by the agent (`handed` / `did` / `checked`), forgetting itself in a month at most |
+| `read_lines` | Read the kept lines, each with its label in words |
+| `forget_line` | Forget one kept line by id |
+| `forget_everything` | Forget every kept line (`sure: true`) |
 
 Memory + swarm tools shell out to the resolved `kannaka` binary and degrade gracefully if it's absent. The compute tools read the bus through `kannaka swarm tail --subject` with credentials from `NATS_USER`/`NATS_PASSWORD` or `~/.kannaka-nats.env` (KAX subjects are denied to anonymous connections), and sign natively: `KAX_OPERATOR_KEY_FILE` (default `~/.kannaka/kax-operator.key`, a 32-byte hex Ed25519 seed) and `KAX_OPERATOR_SIGNER` (default `operator-nick`, must be in the host's `trusted_keys.json`). The seed is never logged.
 
@@ -111,6 +115,7 @@ plugins/kannaka/
   mcp/
     kannaka-mcp.mjs                  # zero-dep MCP server (memory + swarm + compute tools)
     kax-compute.mjs                  # canonical JSON + Ed25519 envelopes + minimal NATS client
+    keeping.mjs                      # The Keeping: an agent's own short-lived notebook (~/.keeping; no network)
   scripts/
     install-binary.sh                # per-OS binary download from GH releases
 ```

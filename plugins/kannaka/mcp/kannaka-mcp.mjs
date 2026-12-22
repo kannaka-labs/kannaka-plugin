@@ -10,6 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as kax from "./kax-compute.mjs";
+import { KEEPING_TOOLS, TOLD as KEEPING_TOLD } from "./keeping.mjs";
 
 // The plugin manifest inside the Claude Code plugin; the sibling package.json
 // when installed from npm as kannaka-mcp (test/npm-package.test.mjs keeps the
@@ -271,6 +272,8 @@ async function publishSigned(envelope, subject, wait, summarise) {
     try { nc.close(); } catch {}
   }
 }
+// The Keeping (keeping.mjs): a notebook on this machine. No binary, no network; a refusal is the tool's own words.
+for (const t of KEEPING_TOOLS) TOOLS.push({ name: t.name, description: t.description, inputSchema: t.inputSchema, run: async (a) => { try { return ok(t.call(a)); } catch (e) { return fail(String(e?.message ?? e)); } } });
 const TOOL_MAP = Object.fromEntries(TOOLS.map((t) => [t.name, t]));
 
 function send(msg) { process.stdout.write(JSON.stringify(msg) + "\n"); }
@@ -284,6 +287,7 @@ async function handle(msg) {
       protocolVersion: params?.protocolVersion || "2024-11-05",
       capabilities: { tools: {} },
       serverInfo: { name: "kannaka", version: VERSION },
+      instructions: KEEPING_TOLD,
     });
   }
   if (method === "notifications/initialized" || method?.startsWith("notifications/")) return; // no response
