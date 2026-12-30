@@ -54,7 +54,9 @@ function budget(cmd) {
 }
 
 // Structured result: { stdout, stderr, code, signal, timedOut, timeoutMs, truncated, spawnError }
-function runKannaka(args, timeoutMs = 20000, extraEnv = {}) {
+// `text` goes to the command's standard input (`args` then holds `--stdin`): a
+// command line is readable by every account on the machine while the program runs.
+function runKannaka(args, timeoutMs = 20000, extraEnv = {}, text = null) {
   return new Promise((resolve) => {
     let child;
     try {
@@ -63,6 +65,11 @@ function runKannaka(args, timeoutMs = 20000, extraEnv = {}) {
       return resolve({ stdout: "", stderr: String(e), code: null, signal: null, timedOut: false, truncated: false, spawnError: true });
     }
     LIVE.add(child);
+    if (text !== null) {
+      // A program that stops before it has read everything closes the pipe: its exit code says why.
+      child.stdin.on("error", () => {});
+      child.stdin.end(text);
+    }
     let out = "", err = "", timedOut = false, truncated = false;
     const t = setTimeout(() => {
       timedOut = true;
@@ -103,6 +110,7 @@ function result(r, okText, { write = false } = {}) {
     return fail(`kannaka timed out${secs}${partial}${note}`);
   }
   if (r.signal) return fail(`kannaka killed by ${r.signal}${r.stderr.trim() ? `\n${r.stderr.trim()}` : ""}`);
+  if (r.code === 2 && /unknown flag: --stdin/.test(r.stderr)) return fail("The installed kannaka is too old to take text on standard input (no --stdin), and the text is not put on its command line instead. Nothing was stored, searched or sent. Update kannaka.");
   if (r.code !== 0) return fail(`kannaka exited ${r.code}${r.stderr.trim() ? `\n${r.stderr.trim()}` : ""}${r.stdout.trim() ? `\n${r.stdout.trim()}` : ""}`);
   const text = r.stdout + (r.truncated ? "\n[output truncated at 2MB]" : "");
   return ok(text.trim() ? text : okText);
@@ -130,10 +138,10 @@ const TOOLS = [
     run: async () => result(await runKannaka(["status"], budget("status"))) },
   { name: "kannaka_recall", description: "Search memories in the HRM by resonance query; returns top-k by similarity.",
     inputSchema: { type: "object", properties: { query: { type: "string", description: "Search query" }, limit: { type: "number", description: "Max results (default 5)" } }, required: ["query"] },
-    run: async (a) => result(await runKannaka(["recall", reqStr(a.query, "query"), "--top-k", String(num(a.limit, 5, 1, 100))], budget("recall"))) },
+    run: async (a) => result(await runKannaka(["recall", "--stdin", "--top-k", String(num(a.limit, 5, 1, 100))], budget("recall"), {}, reqStr(a.query, "query"))) },
   { name: "kannaka_remember", description: "Store a memory in the HRM.",
     inputSchema: { type: "object", properties: { text: { type: "string" }, importance: { type: "number", description: "0..1" } }, required: ["text"] },
-    run: async (a) => { const args = ["remember", reqStr(a.text, "text")]; if (a.importance != null) args.push("--importance", String(num(a.importance, 0.5, 0, 1))); return result(await runKannaka(args, budget("remember")), "remembered", { write: true }); } },
+    run: async (a) => { const args = ["remember", "--stdin"], text = reqStr(a.text, "text"); if (a.importance != null) args.push("--importance", String(num(a.importance, 0.5, 0, 1))); return result(await runKannaka(args, budget("remember"), {}, text), "remembered", { write: true }); } },
   { name: "kannaka_dream", description: "Run a dream consolidation cycle (annealing) over the HRM.",
     inputSchema: { type: "object", properties: { mode: { type: "string", enum: ["deep", "lite"], description: "default deep" } } },
     run: async (a) => result(await runKannaka(["dream", "--mode", a.mode === "lite" ? "lite" : "deep"], budget("dream")), "dreamed", { write: true }) },
@@ -145,11 +153,12 @@ const TOOLS = [
     run: async (a) => {
       const to = reqStr(a.to, "to"), verb = reqStr(a.verb, "verb");
       const args = ["inbox", "send", to, verb];
-      if (a.text != null) args.push("--arg", `text=${a.text}`); // safe: value is prefixed "text=", never flag-shaped
+      const said = a.text != null ? JSON.stringify({ text: String(a.text) }) : null;
+      if (said) args.push("--stdin");
       if (a.from) args.push("--from", reqStr(a.from, "from"));
       const wait = a.wait != null ? num(a.wait, 0, 0, 300) : null;
       if (wait != null) args.push("--wait", String(wait));
-      return result(await runKannaka(args, (wait ?? 0) * 1000 + 15000), `sent ${verb} -> ${to}`);
+      return result(await runKannaka(args, (wait ?? 0) * 1000 + 15000, {}, said), `sent ${verb} -> ${to}`);
     } },
   { name: "swarm_tail", description: "Listen to the live constellation pulse (QUEEN/KANNAKA/RADIO/KAX/EYE) for N seconds and return the NDJSON events received. The pulse is sparse, so empty windows are normal.",
     inputSchema: { type: "object", properties: { seconds: { type: "number", description: "Listen window (default 8, max 60)" } } },
